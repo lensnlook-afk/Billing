@@ -382,6 +382,7 @@ const saleSchema = z.object({
   customerId: z.string().uuid().optional(),
   locationId: z.string().uuid(),
   items: z.array(z.object({ variantId: z.string().uuid(), quantity: z.number().int().positive().max(1000), discount: z.string().regex(/^\d+(\.\d{1,2})?$/).optional() })).min(1).max(100),
+  billDiscount: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
   payments: z.array(z.object({ amount: z.string().regex(/^\d+(\.\d{1,2})?$/), method: z.enum(['CASH','UPI','CARD','BANK_TRANSFER','OTHER']), reference: z.string().max(200).optional() })).max(10),
 });
 

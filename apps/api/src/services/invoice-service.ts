@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Db } from '../lib/db.js'; import type { Actor } from '../lib/auth.js'; import { AppError } from '../lib/errors.js'; import { audit } from '../lib/audit.js'; import { fromPaise, multiply, toPaise } from '../lib/money.js';
 
-export type SaleInput = { customerId?: string; locationId: string; items: { variantId: string; quantity: number; discount?: string }[]; payments: { amount: string; method: 'CASH'|'UPI'|'CARD'|'BANK_TRANSFER'|'OTHER'; reference?: string }[] };
+export type SaleInput = { customerId?: string; locationId: string; items: { variantId: string; quantity: number; discount?: string }[]; billDiscount?: string; payments: { amount: string; method: 'CASH'|'UPI'|'CARD'|'BANK_TRANSFER'|'OTHER'; reference?: string }[] };
 type Reply = { invoiceId: string; invoiceNumber: string; grandTotal: string; amountPaid: string; amountDue: string; paymentStatus: string };
 const requestHash = (input: SaleInput) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 const tax = (net: bigint, rate: string) => { const basisPoints = toPaise(rate); return (net * basisPoints + 5000n) / 10000n; };
@@ -40,7 +40,10 @@ export async function postSale(db: Db, actor: Actor, input: SaleInput, idempoten
 
   const byId = new Map(products.rows.map(row => [row.id, row])); let subtotal = 0n, discountTotal = 0n, taxTotal = 0n;
   const lines = input.items.map(item => { const product = byId.get(item.variantId)!; const price = toPaise(product.selling_price); const discount = toPaise(item.discount ?? '0.00'); const gross = multiply(price,item.quantity); if (discount > gross) throw new AppError(422, `Discount exceeds price for ${product.sku}.`, 'INVALID_DISCOUNT'); const net = gross-discount; const lineTax = tax(net,product.tax_rate); if ((quantities.get(item.variantId) ?? 0) < item.quantity) throw new AppError(409, `${product.sku} has insufficient stock (total: ${quantities.get(item.variantId) ?? 0}).`, 'INSUFFICIENT_STOCK'); subtotal += gross; discountTotal += discount; taxTotal += lineTax; return { ...item, product, price, discount, net, lineTax, total: net + lineTax }; });
-  const grandTotal = subtotal-discountTotal+taxTotal; const paymentTotal = input.payments.reduce((total,payment) => total + toPaise(payment.amount),0n); if (paymentTotal > grandTotal) throw new AppError(422, 'Payments cannot exceed the invoice total. Use the refund workflow for excess amounts.', 'OVERPAYMENT');
+  const billDiscount = toPaise(input.billDiscount ?? '0.00');
+  const netBeforeBillDiscount = subtotal - discountTotal;
+  if (billDiscount > netBeforeBillDiscount) throw new AppError(422, 'Bill discount exceeds the bill subtotal after line discounts.', 'INVALID_DISCOUNT');
+  const grandTotal = netBeforeBillDiscount - billDiscount + taxTotal; const paymentTotal = input.payments.reduce((total,payment) => total + toPaise(payment.amount),0n); if (paymentTotal > grandTotal) throw new AppError(422, 'Payments cannot exceed the invoice total. Use the refund workflow for excess amounts.', 'OVERPAYMENT');
   const amountDue = grandTotal-paymentTotal; const paymentStatus = paymentTotal === 0n ? 'UNPAID' : amountDue === 0n ? 'PAID' : 'PARTIALLY_PAID';
   const orgId = '11111111-0000-0000-0000-000000000001';
   const year = new Date().getUTCFullYear();
@@ -104,6 +107,7 @@ export async function postSale(db: Db, actor: Actor, input: SaleInput, idempoten
         total: fromPaise(l.total),
       })),
       grandTotal: fromPaise(grandTotal),
+      discountTotal: fromPaise(discountTotal + billDiscount),
       amountPaid: fromPaise(paymentTotal),
       amountDue: fromPaise(amountDue),
       paymentStatus,

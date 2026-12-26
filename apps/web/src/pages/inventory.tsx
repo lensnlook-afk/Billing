@@ -67,115 +67,176 @@ function TypeBadge({ type }: { type: string }) {
   );
 }
 
-// ─── Add Product Modal ────────────────────────────────────────────────────────
+// ─── Add Products Modal (bulk) ────────────────────────────────────────────────
+type DraftRow = {
+  key: string;
+  name: string;
+  productType: string;
+  sellingPrice: string;
+  costPrice: string;
+  color: string;
+  size: string;
+  reorderLevel: string;
+  initialQty: string;
+  status: 'pending' | 'saving' | 'saved' | 'failed';
+  error: string;
+};
+
+const emptyDraft = (): DraftRow => ({
+  key: Math.random().toString(36).slice(2),
+  name: '', productType: 'FRAME',
+  sellingPrice: '', costPrice: '',
+  color: '', size: '',
+  reorderLevel: '5', initialQty: '',
+  status: 'pending', error: '',
+});
+
+function draftValid(d: DraftRow) {
+  return d.name.trim().length > 1 && Number(d.sellingPrice) > 0;
+}
+
 function AddProductModal({ onClose, onSaved, stores }: { onClose: () => void; onSaved: () => void; stores: StoreLocation[] }) {
-  const [form, setForm] = useState({
-    name: '',
-    productType: 'FRAME',
-    sellingPrice: '', costPrice: '',
-    color: '', size: '', reorderLevel: '5',
-    initialQty: '',
-    storeId: stores[0]?.id ?? '',
-  });
+  const [rows, setRows] = useState<DraftRow[]>([emptyDraft()]);
+  const [storeId, setStoreId] = useState(stores[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  function set(k: string) {
+  function patch(key: string, patchObj: Partial<DraftRow>) {
+    setRows(rs => rs.map(r => (r.key === key ? { ...r, ...patchObj } : r)));
+  }
+  function setField(key: string, field: keyof DraftRow) {
     return (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-      setForm(f => ({ ...f, [k]: e.target.value }));
+      patch(key, { [field]: e.target.value } as Partial<DraftRow>);
+  }
+  function removeRow(key: string) {
+    setRows(rs => (rs.length > 1 ? rs.filter(r => r.key !== key) : rs));
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const targets = rows.filter(r => draftValid(r) && r.status !== 'saved');
+    if (!targets.length) { setError('Add at least one product with a name and selling price.'); return; }
     setBusy(true); setError('');
-    try {
-      const qty = Number(form.initialQty) || 0;
-      await req('/api/v1/inventory/products', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: form.name,
-          productType: form.productType,
-          sellingPrice: form.sellingPrice,
-          costPrice: form.costPrice || undefined,
-          color: form.color || undefined,
-          size: form.size || undefined,
-          reorderLevel: Number(form.reorderLevel) || 5,
-          openingQuantity: qty > 0 ? qty : undefined,
-          locationId: qty > 0 && form.storeId ? form.storeId : undefined,
-        }),
-      });
-      onSaved();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add product');
-    } finally {
-      setBusy(false);
+    let failures = 0;
+    for (const row of targets) {
+      patch(row.key, { status: 'saving', error: '' });
+      const qty = Number(row.initialQty) || 0;
+      try {
+        await req('/api/v1/inventory/products', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: row.name.trim(),
+            productType: row.productType,
+            sellingPrice: row.sellingPrice,
+            costPrice: row.costPrice || undefined,
+            color: row.color || undefined,
+            size: row.size || undefined,
+            reorderLevel: Number(row.reorderLevel) || 5,
+            openingQuantity: qty > 0 ? qty : undefined,
+            locationId: qty > 0 && storeId ? storeId : undefined,
+          }),
+        });
+        patch(row.key, { status: 'saved' });
+      } catch (err) {
+        failures++;
+        patch(row.key, { status: 'failed', error: err instanceof Error ? err.message : 'Failed to add product' });
+      }
     }
+    setBusy(false);
+    if (failures === 0) { onSaved(); return; }
+    setError(`${failures} of ${targets.length} product${failures > 1 ? 's' : ''} could not be saved — fix the highlighted rows and retry.`);
   }
+
+  const savedCount = rows.filter(r => r.status === 'saved').length;
+  const pendingCount = rows.filter(r => draftValid(r) && r.status !== 'saved').length;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
+      <div className="modal modal-lg" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>Add Product</h3>
+          <div>
+            <h3>Add Products</h3>
+            <p className="modal-subtitle">{rows.length} product{rows.length > 1 ? 's' : ''} in this batch · saved so far: {savedCount}</p>
+          </div>
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
         <form onSubmit={submit} className="modal-body">
           <div className="form-group">
-            <label>Product Name *</label>
-            <input value={form.name} onChange={set('name')} required />
-          </div>
-          <div className="form-group">
-            <label>Category *</label>
-            <select value={form.productType} onChange={set('productType')}>
-              <option value="FRAME">Frame</option>
-              <option value="LENS">Lens</option>
-              <option value="CONTACT_LENS">Contact Lens</option>
-              <option value="ACCESSORY">Accessory</option>
-              <option value="SERVICE">Service</option>
-              <option value="OTHER">Other</option>
+            <label>Opening Stock Location (applies to rows with initial quantity)</label>
+            <select value={storeId} onChange={e => setStoreId(e.target.value)}>
+              {stores.map(s => <option key={s.id} value={s.id}>{s.name.replace('Lens & Look — ','')}</option>)}
             </select>
           </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label>Selling Price (₹) *</label>
-              <input type="number" min="0" step="1" value={form.sellingPrice} onChange={set('sellingPrice')} required inputMode="decimal" />
+
+          {rows.map((row, i) => (
+            <div key={row.key} className={`bulk-row${row.status === 'failed' ? ' bulk-row-failed' : ''}${row.status === 'saved' ? ' bulk-row-saved' : ''}`}>
+              <div className="bulk-row-head">
+                <span className="bulk-row-index">#{i + 1}</span>
+                {row.status === 'saved'  && <span className="bulk-status saved">Saved ✓</span>}
+                {row.status === 'saving' && <span className="bulk-status saving">Saving…</span>}
+                {row.status === 'failed' && <span className="bulk-status failed">Failed</span>}
+                {rows.length > 1 && row.status !== 'saved' && (
+                  <button type="button" className="bulk-row-remove" onClick={() => removeRow(row.key)}>Remove</button>
+                )}
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Product Name *</label>
+                  <input value={row.name} onChange={setField(row.key, 'name')} disabled={row.status === 'saved'} required />
+                </div>
+                <div className="form-group">
+                  <label>Category *</label>
+                  <select value={row.productType} onChange={setField(row.key, 'productType')} disabled={row.status === 'saved'}>
+                    <option value="FRAME">Frame</option>
+                    <option value="LENS">Lens</option>
+                    <option value="CONTACT_LENS">Contact Lens</option>
+                    <option value="ACCESSORY">Accessory</option>
+                    <option value="SERVICE">Service</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </div>
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Selling Price (₹) *</label>
+                  <input type="number" min="0" step="1" value={row.sellingPrice} onChange={setField(row.key, 'sellingPrice')} disabled={row.status === 'saved'} inputMode="decimal" required />
+                </div>
+                <div className="form-group">
+                  <label>Cost Price (₹)</label>
+                  <input type="number" min="0" step="1" value={row.costPrice} onChange={setField(row.key, 'costPrice')} disabled={row.status === 'saved'} inputMode="decimal" />
+                </div>
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Color</label>
+                  <input value={row.color} onChange={setField(row.key, 'color')} disabled={row.status === 'saved'} />
+                </div>
+                <div className="form-group">
+                  <label>Size</label>
+                  <input value={row.size} onChange={setField(row.key, 'size')} disabled={row.status === 'saved'} />
+                </div>
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Initial Quantity</label>
+                  <input type="number" min="0" value={row.initialQty} onChange={setField(row.key, 'initialQty')} placeholder="0" inputMode="numeric" disabled={row.status === 'saved'} />
+                </div>
+                <div className="form-group">
+                  <label>Low Stock Alert Qty</label>
+                  <input type="number" min="0" value={row.reorderLevel} onChange={setField(row.key, 'reorderLevel')} placeholder="5" inputMode="numeric" disabled={row.status === 'saved'} />
+                </div>
+              </div>
+              {row.error && <p className="error bulk-row-error">{row.error}</p>}
             </div>
-            <div className="form-group">
-              <label>Cost Price (₹)</label>
-              <input type="number" min="0" step="1" value={form.costPrice} onChange={set('costPrice')} inputMode="decimal" />
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label>Color</label>
-              <input value={form.color} onChange={set('color')} />
-            </div>
-            <div className="form-group">
-              <label>Size</label>
-              <input value={form.size} onChange={set('size')} />
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label>Initial Quantity</label>
-              <input type="number" min="0" value={form.initialQty} onChange={set('initialQty')} placeholder="0" inputMode="numeric" />
-            </div>
-            <div className="form-group">
-              <label>Store</label>
-              <select value={form.storeId} onChange={set('storeId')}>
-                {stores.map(s => <option key={s.id} value={s.id}>{s.name.replace('Lens & Look — ','')}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="form-group">
-            <label>Low Stock Alert Qty</label>
-            <input type="number" min="0" value={form.reorderLevel} onChange={set('reorderLevel')} placeholder="5" inputMode="numeric" />
-          </div>
+          ))}
+
+          <button type="button" className="btn-outline bulk-add-row-btn" onClick={() => setRows(rs => [...rs, emptyDraft()])}>+ Add another product</button>
+
           {error && <p className="error">{error}</p>}
           <div className="modal-footer">
-            <button type="button" className="btn-outline" onClick={onClose} disabled={busy}>Cancel</button>
-            <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? 'Saving…' : 'Add Product'}
+            <button type="button" className="btn-outline" onClick={onClose} disabled={busy}>Close</button>
+            <button type="submit" className="btn-primary" disabled={busy || pendingCount === 0}>
+              {busy ? 'Saving…' : pendingCount === 1 ? 'Add 1 product' : `Add ${pendingCount} products`}
             </button>
           </div>
         </form>
@@ -183,7 +244,6 @@ function AddProductModal({ onClose, onSaved, stores }: { onClose: () => void; on
     </div>
   );
 }
-
 // ─── Add Stock Modal ──────────────────────────────────────────────────────────
 function AddStockModal({
   product, stores, onClose, onSaved,
@@ -367,7 +427,7 @@ export function Inventory({ isAdmin = false, user }: { isAdmin?: boolean; user?:
           <option value="SERVICE">Services</option>
           <option value="OTHER">Other</option>
         </select>
-        <button className="btn-primary" onClick={() => setShowAddProduct(true)}>+ Add Product</button>
+        <button className="btn-primary" onClick={() => setShowAddProduct(true)}>+ Add Products</button>
       </div>
 
       <div className="inv-stock-filter">
@@ -385,7 +445,7 @@ export function Inventory({ isAdmin = false, user }: { isAdmin?: boolean; user?:
         <div className="inv-empty">
           <p>No products found.</p>
           <button className="btn-primary" style={{ marginTop: 12 }} onClick={() => setShowAddProduct(true)}>
-            Add your first product
+            Add your first products
           </button>
         </div>
       ) : (

@@ -1075,3 +1075,69 @@ input:focus, select:focus, textarea:focus {
 
 /* ── Misc ───────────────────────────────────────────────────────── */
 .customer-tag { margin-top: 2px; }
+
+/* ================================================================
+   Bulk add products modal + bill discount (added)
+   ================================================================ */
+.modal-lg { max-width: 720px; }
+.modal-header > div { display: flex; flex-direction: column; gap: 2px; }
+.modal-subtitle { font-size: 12px; color: var(--ink-4); }
+
+.bulk-row {
+  border: .5px solid var(--border); border-radius: var(--r);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;
+  background: var(--bg);
+}
+.bulk-row-saved  { opacity: .55; border-color: var(--green); }
+.bulk-row-failed { border-color: var(--red); background: var(--red-lt); }
+.bulk-row-head { display: flex; align-items: center; gap: 10px; }
+.bulk-row-index { font-size: 11px; font-weight: 700; color: var(--ink-4); letter-spacing: .5px; }
+.bulk-row-remove {
+  margin-left: auto; border: 0; background: transparent; color: var(--red);
+  font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: var(--r-xs);
+  min-height: 32px; cursor: pointer;
+}
+.bulk-row-remove:hover { background: var(--red-lt); }
+.bulk-status { font-size: 11px; font-weight: 700; border-radius: 100px; padding: 3px 10px; }
+.bulk-status.saved  { background: var(--green-lt); color: var(--green); }
+.bulk-status.saving { background: var(--accent-lt); color: var(--accent); }
+.bulk-status.failed { background: var(--red-lt); color: var(--red); }
+.bulk-row-error { margin: 0; }
+.bulk-add-row-btn { width: 100%; justify-content: center; }
+
+/* ── POS totals + bill discount ── */
+.totals-block { display: flex; flex-direction: column; gap: 2px; }
+.totals-row.totals-sub { font-size: 13px; }
+.totals-row.totals-sub strong { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.oc-discount { color: var(--green); font-weight: 700; }
+.oc-pay-row.oc-sub-row { font-size: 12px; color: var(--ink-4); }
+.oc-pay-row.oc-sub-row strong { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.oc-pay-row.oc-sub-row .oc-discount { color: var(--green); }
+
+.bill-discount-section { display: flex; flex-direction: column; gap: 7px; }
+.bill-discount-controls { display: flex; gap: 8px; align-items: stretch; }
+.bill-discount-input-row { flex: 1; }
+.bill-discount-input-row .custom-amount-input { font-size: 16px; padding: 9px 12px; }
+.bill-discount-input-row .rupee-prefix { height: 44px; font-size: 13px; padding: 0 10px; }
+.bill-discount-pills { display: flex; gap: 6px; }
+.bill-discount-pill {
+  border: .5px solid var(--border); background: var(--surface-2);
+  border-radius: var(--r-sm); padding: 0 14px;
+  font-size: 13px; font-weight: 600; color: var(--ink-3);
+  cursor: pointer; transition: all .12s; min-height: 44px;
+}
+.bill-discount-pill:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-lt); }
+.bill-discount-clear { border-color: var(--red); color: var(--red); padding: 0 12px; }
+
+/* ── Mobile refinements for new controls ── */
+@media (max-width: 768px) {
+  .qty button { width: 34px; height: 34px; }          /* easier tap targets */
+  .cart-discount-input { width: 84px; min-height: 34px; font-size: 13px; }
+  .cart-lines { max-height: none; }
+  .bill-discount-controls { flex-direction: column; }
+  .bill-discount-pills { width: 100%; }
+  .bill-discount-pill { flex: 1; padding: 10px 4px; }
+  .modal-lg { max-width: 100%; }
+  .bulk-row { padding: 12px; }
+  .bulk-add-row-btn { width: 100%; }
+}

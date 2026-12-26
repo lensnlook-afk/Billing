@@ -7,6 +7,8 @@ type PaymentMode = 'full' | 'advance' | 'custom';
 
 interface OrderResult {
   invoiceNumber: string;
+  subtotal: string;
+  discount: number;
   grandTotal: string;
   amountPaid: string;
   amountDue: string;
@@ -39,6 +41,8 @@ function buildWhatsAppUrl(order: OrderResult): string {
 
   const lines = order.items.map(i => `  • ${i.name} ×${i.qty} — ${rupeesFmt(i.price * i.qty)}`).join('\n');
   const due = Number(order.amountDue) > 0 ? `\n💰 *Balance due: ${rupeesFmt(order.amountDue)}*` : '';
+  const discountLine = order.discount > 0 ? `\n🏷️ *Discount: −${rupeesFmt(order.discount)}*` : '';
+  const subtotalLine = order.discount > 0 ? `\nItems: ${rupeesFmt(order.subtotal)}` : '';
 
   const msg = [
     `🧾 *Receipt from Lens&Look*`,
@@ -48,6 +52,7 @@ function buildWhatsAppUrl(order: OrderResult): string {
     `*Items:*`,
     lines,
     ``,
+    `${subtotalLine}${discountLine}`,
     `*Total: ${rupeesFmt(order.grandTotal)}*`,
     `Paid: ${rupeesFmt(order.amountPaid)}${due}`,
     ``,
@@ -118,6 +123,12 @@ function OrderConfirmed({ order, onClose, isAdmin }: { order: OrderResult; onClo
 
         {/* Payment summary */}
         <div className="oc-section oc-payment-summary">
+          {order.discount > 0 && (
+            <>
+              <div className="oc-pay-row oc-sub-row"><span>Items</span><strong>{rupees(order.subtotal)}</strong></div>
+              <div className="oc-pay-row oc-sub-row"><span>Discount</span><strong className="oc-discount">−{rupees(order.discount)}</strong></div>
+            </>
+          )}
           <div className="oc-pay-row">
             <span>Total</span>
             <strong>{rupees(order.grandTotal)}</strong>
@@ -272,6 +283,7 @@ export function Pos({ user }: { user: User }) {
   const [location, setLocation]         = useState('');
   const [paymentMode, setPaymentMode]   = useState<PaymentMode>('full');
   const [customAmount, setCustomAmount] = useState('');
+  const [billDiscount, setBillDiscount] = useState('');
   const [method, setMethod]             = useState<'CASH' | 'UPI' | 'CARD' | 'BANK_TRANSFER' | 'OTHER'>('UPI');
   const [busy, setBusy]                 = useState(false);
   const [orderResult, setOrderResult]   = useState<OrderResult | null>(null);
@@ -299,13 +311,29 @@ export function Pos({ user }: { user: User }) {
 
   const subtotal = useMemo(() => cart.reduce((s, l) => s + (Number(l.product.selling_price) * l.quantity) - l.discount, 0), [cart]);
 
-  const paid = useMemo(() => {
-    if (paymentMode === 'full')    return subtotal;
-    if (paymentMode === 'advance') return 0;
-    return Math.min(Number(customAmount || 0), subtotal);
-  }, [paymentMode, customAmount, subtotal]);
+  const lineDiscountTotal = useMemo(() => cart.reduce((s, l) => s + l.discount, 0), [cart]);
 
-  const balance = Math.max(0, subtotal - paid);
+  // Bill-level discount — clamped so it can never exceed the line-net subtotal.
+  const billDiscountValue = useMemo(() => {
+    const raw = Math.round((Number(billDiscount) || 0) * 100);
+    const cap = Math.round(Math.max(subtotal, 0) * 100);
+    return Math.min(Math.max(raw, 0), cap) / 100;
+  }, [billDiscount, subtotal]);
+
+  const total = Math.max(0, subtotal - billDiscountValue);
+
+  const paid = useMemo(() => {
+    if (paymentMode === 'full')    return total;
+    if (paymentMode === 'advance') return 0;
+    return Math.min(Number(customAmount || 0), total);
+  }, [paymentMode, customAmount, total]);
+
+  const balance = Math.max(0, total - paid);
+
+  const applyDiscountPercent = (pct: number) => {
+    const value = Math.round(subtotal * pct) / 100;
+    setBillDiscount(value > 0 ? String(Math.round(value)) : '');
+  };
 
   const add = (product: Product) => {
     if (product.stock < 1) return;
@@ -337,13 +365,17 @@ export function Pos({ user }: { user: User }) {
           customerId: resolvedCustomer?.id,
           locationId: location,
           items: cart.map(x => ({ variantId: x.product.id, quantity: x.quantity, discount: x.discount > 0 ? x.discount.toFixed(2) : undefined })),
+          billDiscount: billDiscountValue > 0 ? billDiscountValue.toFixed(2) : undefined,
           payments: paid > 0 ? [{ amount: paid.toFixed(2), method }] : [],
         },
         crypto.randomUUID() + crypto.randomUUID().replace('-', '')
       );
       const d = outcome.data;
+      const lineDiscounts = cart.reduce((s, l) => s + l.discount, 0);
       setOrderResult({
         invoiceNumber: d.invoiceNumber,
+        subtotal: subtotal.toFixed(2),
+        discount: lineDiscounts + billDiscountValue,
         grandTotal: d.grandTotal,
         amountPaid: d.amountPaid,
         amountDue: d.amountDue,
@@ -355,7 +387,7 @@ export function Pos({ user }: { user: User }) {
         cashier: user.displayName,
         time: fmtNow(),
       });
-      setCart([]); setCustomAmount(''); setCustomer(null); setCustomerForm(null);
+      setCart([]); setCustomAmount(''); setBillDiscount(''); setCustomer(null); setCustomerForm(null);
       setPaymentMode('full'); setMobileView('catalog');
       // Refresh product stock for this location after sale
       api.products().then(x => setAllProducts(x.data)).catch(() => undefined);
@@ -447,7 +479,7 @@ export function Pos({ user }: { user: User }) {
                 }
               </div>
             </div>
-            <button className="cart-clear-btn" onClick={() => { setCart([]); setError(''); setCustomer(null); setCustomerForm(null); }} disabled={!cart.length}>Clear</button>
+            <button className="cart-clear-btn" onClick={() => { setCart([]); setError(''); setBillDiscount(''); setCustomer(null); setCustomerForm(null); }} disabled={!cart.length}>Clear</button>
           </div>
 
           <div className="cart-lines">
@@ -491,12 +523,43 @@ export function Pos({ user }: { user: User }) {
 
           {cart.length > 0 && (
             <div className="cart-footer">
-              <div className="totals-row"><span>Total ({cart.reduce((s,l)=>s+l.quantity,0)} items)</span><strong>{rupees(subtotal)}</strong></div>
+              <div className="totals-block">
+                <div className="totals-row totals-sub"><span>Items ({cart.reduce((s,l)=>s+l.quantity,0)})</span><strong>{rupees(subtotal)}</strong></div>
+                {cart.some(l => l.discount > 0) || billDiscountValue > 0 ? (
+                  <div className="totals-row totals-sub"><span>Discount</span><strong className="oc-discount">−{rupees(lineDiscountTotal + billDiscountValue)}</strong></div>
+                ) : null}
+                <div className="totals-row"><span>Payable</span><strong>{rupees(total)}</strong></div>
+              </div>
+
+              <div className="bill-discount-section">
+                <div className="payment-mode-label">Bill discount (optional)</div>
+                <div className="bill-discount-controls">
+                  <div className="custom-amount-row bill-discount-input-row">
+                    <span className="rupee-prefix">₹</span>
+                    <input
+                      className="custom-amount-input"
+                      inputMode="decimal"
+                      value={billDiscount}
+                      onChange={e => setBillDiscount(e.target.value.replace(/[^0-9.]/g, ''))}
+                      onBlur={() => setBillDiscount(billDiscountValue > 0 ? String(Math.round(billDiscountValue)) : '')}
+                      placeholder="0"
+                    />
+                  </div>
+                  <div className="bill-discount-pills">
+                    {[5, 10, 15].map(pct => (
+                      <button key={pct} type="button" className="bill-discount-pill" onClick={() => applyDiscountPercent(pct)}>{pct}%</button>
+                    ))}
+                    {billDiscountValue > 0 && (
+                      <button type="button" className="bill-discount-pill bill-discount-clear" onClick={() => setBillDiscount('')}>✕</button>
+                    )}
+                  </div>
+                </div>
+              </div>
 
               <div className="payment-mode-section">
                 <div className="payment-mode-label">Collect</div>
                 <div className="payment-mode-pills">
-                  <button className={`payment-mode-pill${paymentMode === 'full' ? ' active' : ''}`} onClick={() => { setPaymentMode('full'); setCustomAmount(''); }}>Full {rupees(subtotal)}</button>
+                  <button className={`payment-mode-pill${paymentMode === 'full' ? ' active' : ''}`} onClick={() => { setPaymentMode('full'); setCustomAmount(''); }}>Full {rupees(total)}</button>
                   <button className={`payment-mode-pill${paymentMode === 'advance' ? ' active' : ''}`} onClick={() => { setPaymentMode('advance'); setCustomAmount(''); }}>Pending</button>
                   <button className={`payment-mode-pill${paymentMode === 'custom' ? ' active' : ''}`} onClick={() => setPaymentMode('custom')}>Part pay</button>
                 </div>
