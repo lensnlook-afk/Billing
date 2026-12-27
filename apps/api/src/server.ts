@@ -21,7 +21,9 @@ await app.register(cookie);
 function isAllowedOrigin(origin: string): boolean {
   if (origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1')) return true;
   if (origin === config.WEB_ORIGIN) return true;
-  if (/^https:\/\/billing-[^.]+\.vercel\.app$/.test(origin)) return true;
+  // Project production aliases and per-deployment URLs (billing-*, rahull-billing,
+  // billing-<hash>-lensnlook) — all HTTPS Vercel hostnames we legitimately serve from.
+  if (/^https:\/\/(billing|rahull)[a-z0-9-]*\.vercel\.app$/.test(origin)) return true;
   return false;
 }
 

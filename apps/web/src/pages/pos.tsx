@@ -289,6 +289,12 @@ export function Pos({ user }: { user: User }) {
   const [orderResult, setOrderResult]   = useState<OrderResult | null>(null);
   const [mobileView, setMobileView]     = useState<PosView>('catalog');
   const [error, setError]               = useState('');
+  const [toast, setToast]               = useState('');
+
+  const flashToast = (message: string) => {
+    setToast(message);
+    setTimeout(() => setToast(''), 1400);
+  };
 
   useEffect(() => {
     api.locations().then(x => {
@@ -335,16 +341,23 @@ export function Pos({ user }: { user: User }) {
     setBillDiscount(value > 0 ? String(Math.round(value)) : '');
   };
 
-  const add = (product: Product) => {
+  const setQuantity = (productId: string, quantity: number, stock: number) => {
+    const next = Math.max(0, Math.min(quantity, stock));
+    setCart(c => c.map(x => x.product.id === productId ? { ...x, quantity: next } : x).filter(x => x.quantity > 0));
+  };
+
+  const add = (product: Product, step = 1) => {
     if (product.stock < 1) return;
     setError('');
     setCart(c => {
       const found = c.find(x => x.product.id === product.id);
       return found
-        ? c.map(x => x.product.id === product.id ? { ...x, quantity: Math.min(x.quantity + 1, x.product.stock) } : x)
-        : [...c, { product, quantity: 1, discount: 0 }];
+        ? c.map(x => x.product.id === product.id ? { ...x, quantity: Math.min(x.quantity + step, product.stock) } : x)
+        : [...c, { product, quantity: Math.min(step, product.stock), discount: 0 }];
     });
-    setMobileView('cart');
+    // Stay on the catalog so several items can be added in a row;
+    // the Bill tab badge and a toast confirm each add.
+    flashToast(`${product.name} added to bill`);
   };
 
   const handleCheckoutPress = () => {
@@ -406,6 +419,7 @@ export function Pos({ user }: { user: User }) {
 
   return (
     <>
+      {toast && <div className="pos-toast">{toast}</div>}
       <div className="pos">
         {/* Mobile toggle */}
         <div className="pos-mobile-tabs">
@@ -433,17 +447,23 @@ export function Pos({ user }: { user: User }) {
           </div>
           <div className="product-grid">
             {products.map(product => (
-              <button
-                className={`product${product.stock < 1 ? ' out-of-stock' : ''}`}
-                key={product.id}
-                onClick={() => add(product)}
-                disabled={product.stock < 1}
-              >
-                {product.stock > 0 && <span className="stock-badge">{product.stock}</span>}
-                <strong>{product.name}</strong>
-                {(product.color || product.size) && <small>{[product.color, product.size].filter(Boolean).join(' · ')}</small>}
-                <b>{rupees(Number(product.selling_price))}</b>
-              </button>
+              <div className={`product-cell${product.stock < 1 ? ' out-of-stock' : ''}`} key={product.id}>
+                <button
+                  className={`product${product.stock < 1 ? ' out-of-stock' : ''}`}
+                  onClick={() => add(product)}
+                  disabled={product.stock < 1}
+                >
+                  {product.stock > 0 && <span className="stock-badge">{product.stock}</span>}
+                  <strong>{product.name}</strong>
+                  {(product.color || product.size) && <small>{[product.color, product.size].filter(Boolean).join(' · ')}</small>}
+                  <b>{rupees(Number(product.selling_price))}</b>
+                </button>
+                {product.stock > 1 && (
+                  <div className="product-quick">
+                    <button onClick={() => add(product, 5)} disabled={product.stock < 5} title="Add 5">+5</button>
+                  </div>
+                )}
+              </div>
             ))}
             {products.length === 0 && (
               <p className="no-results">{allProducts.length === 0 ? 'No products yet.' : 'None in this category.'}</p>
@@ -492,9 +512,22 @@ export function Pos({ user }: { user: User }) {
                   )}
                   <div className="cart-line-sku">{rupees(Number(line.product.selling_price))} each</div>
                   <div className="qty">
-                    <button onClick={() => setCart(c => c.map(x => x.product.id === line.product.id ? { ...x, quantity: x.quantity - 1 } : x).filter(x => x.quantity > 0))}>−</button>
-                    <span>{line.quantity}</span>
-                    <button onClick={() => setCart(c => c.map(x => x.product.id === line.product.id ? { ...x, quantity: Math.min(x.quantity + 1, x.product.stock) } : x))}>+</button>
+                    <button onClick={() => setQuantity(line.product.id, line.quantity - 1, line.product.stock)}>−</button>
+                    <input
+                      className="qty-input"
+                      type="number"
+                      min="1"
+                      max={line.product.stock}
+                      value={line.quantity}
+                      inputMode="numeric"
+                      onChange={e => setQuantity(line.product.id, Number(e.target.value) || 0, line.product.stock)}
+                      onBlur={e => setQuantity(line.product.id, Number(e.target.value) || 1, line.product.stock)}
+                      aria-label={`Quantity of ${line.product.name}`}
+                    />
+                    <button onClick={() => setQuantity(line.product.id, line.quantity + 1, line.product.stock)}>+</button>
+                    {line.product.stock - line.quantity >= 5 && (
+                      <button className="qty-plus5" onClick={() => setQuantity(line.product.id, line.quantity + 5, line.product.stock)} title="Add 5 more">+5</button>
+                    )}
                   </div>
                   <div className="cart-discount-row">
                     <span className="cart-discount-label">Disc ₹</span>
