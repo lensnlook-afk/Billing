@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { pool, transaction } from './lib/db.js';
 import { config } from './lib/config.js';
 import { AppError } from './lib/errors.js';
-import { clientIp, createToken, getActor, passwordVerify, sessionCookie, sessionCookieOptions, tokenHash, type Actor } from './lib/auth.js';
+import { clientIp, createToken, getActor, passwordHash, passwordVerify, sessionCookie, sessionCookieOptions, tokenHash, type Actor } from './lib/auth.js';
 import { audit } from './lib/audit.js';
 import { postSale, type SaleInput } from './services/invoice-service.js';
 
@@ -94,6 +94,33 @@ app.post('/api/v1/auth/logout', { preHandler: requirePermission('dashboard.read'
 app.get('/api/v1/auth/me', { preHandler: requirePermission('dashboard.read') }, async request => ({
   user: { id: request.actor!.id, loginName: request.actor!.loginName, displayName: request.actor!.displayName, roles: request.actor!.roles, permissions: [...request.actor!.permissions] }
 }));
+// ── User administration (OWNER only) ──────────────────────────────────────────
+const createUserSchema = z.object({
+  loginName: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{1,39}$/),
+  displayName: z.string().trim().min(2).max(80),
+  password: z.string().min(8).max(128).regex(/[A-Za-z]/, 'Password needs a letter').regex(/[0-9]/, 'Password needs a number').regex(/[^A-Za-z0-9]/, 'Password needs a special character'),
+  role: z.enum(['CASHIER', 'OWNER']).optional(),
+});
+app.post('/api/v1/users', { preHandler: requirePermission('audit.read') }, async (request, reply) => {
+  const input = createUserSchema.parse(request.body);
+  const existing = await pool.query('SELECT id FROM users WHERE login_name=$1', [input.loginName]);
+  if (existing.rowCount) throw new AppError(409, `Login '${input.loginName}' is already taken.`, 'LOGIN_TAKEN');
+  const roleCode = input.role ?? 'CASHIER';
+  const role = await pool.query('SELECT id FROM roles WHERE code=$1', [roleCode]);
+  if (!role.rowCount) throw new AppError(422, `Role '${roleCode}' does not exist.`, 'ROLE_MISSING');
+  const user = await transaction(async db => {
+    const inserted = await db.query('INSERT INTO users(login_name,display_name,password_hash) VALUES($1,$2,$3) RETURNING id,login_name,display_name', [input.loginName, input.displayName, await passwordHash(input.password)]);
+    const row = inserted.rows[0];
+    await db.query('INSERT INTO user_roles(user_id,role_id) VALUES($1,$2)', [row.id, role.rows[0].id]);
+    await audit(db, request.actor, { action: 'USER_CREATED', entityType: 'user', entityId: row.id, newValue: { loginName: row.login_name, displayName: row.display_name, role: roleCode }, ip: clientIp(request), requestId: request.id });
+    return row;
+  });
+  return reply.status(201).send({ data: { loginName: user.login_name, displayName: user.display_name, role: roleCode } });
+});
+app.get('/api/v1/users', { preHandler: requirePermission('audit.read') }, async () => {
+  const result = await pool.query(`SELECT u.login_name,u.display_name,u.is_active,array_remove(array_agg(DISTINCT r.code),NULL) roles FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id LEFT JOIN roles r ON r.id=ur.role_id GROUP BY u.id ORDER BY u.login_name`);
+  return { data: result.rows };
+});
 
 // ── Health ────────────────────────────────────────────────────────────────────
 app.get('/healthz', async () => ({ status: 'ok' }));
