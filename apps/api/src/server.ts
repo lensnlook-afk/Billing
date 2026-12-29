@@ -531,6 +531,15 @@ app.get('/api/v1/audit/verify', { preHandler: requirePermission('audit.read') },
 
 // Run variant sync once at startup so products are immediately billable
 await ensureAllVariants();
+
+// ── Inline migration: store separation ───────────────────────────────────────
+// Runs idempotently on every cold start — safe to repeat.
+try {
+  await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS default_location_id uuid REFERENCES locations(id)`);
+  await pool.query(`UPDATE users SET default_location_id=(SELECT id FROM locations WHERE code='BADAMI') WHERE login_name IN ('ullas','1','2','3') AND default_location_id IS NULL`);
+  await pool.query(`UPDATE users SET default_location_id=(SELECT id FROM locations WHERE code='ILKAL')  WHERE login_name IN ('4','5','employee') AND default_location_id IS NULL`);
+  app.log.info('store-separation migration applied');
+} catch (err) { app.log.error({ err }, 'store-separation migration failed'); }
 // Ensure operator accounts declared in BOOTSTRAP_USERS exist (idempotent).
 // Value: JSON array of {loginName, displayName, passwordHash(bcrypt)} — hashes only, never plaintext.
 const BOOTSTRAP_USERS_DEFAULT = `[{"loginName":"1","displayName":"Staff 1","passwordHash":"$2b$12$gRgkzlUumwHp6yhdeClYqe0FfOd8lqw2WBnRIhsd9McYMRkkcWj1C"},{"loginName":"2","displayName":"Staff 2","passwordHash":"$2b$12$ImV4NWZyoSzk3kyXB2ZUmuBHeZy9wD.pi7hi/UZEbC78L6RckJ5I."},{"loginName":"3","displayName":"Staff 3","passwordHash":"$2b$12$ih6e4GDP4pusMkl3yolLQeG2oT4mRjTQB4c.C21Z.SMStSEQPHCFe"},{"loginName":"4","displayName":"Staff 4","passwordHash":"$2b$12$44lJ/n22OUsOEyL9Qy60re3Re4Y0rVpm5opyi8O4BmWTodae27jyy"},{"loginName":"5","displayName":"Staff 5","passwordHash":"$2b$12$M819VDOHImQHERnCx8QeHeMiFKgx8HVxIUsQQiCiy4lzgGX7Igs8."},{"loginName":"ullas","displayName":"Ullas","passwordHash":"$2b$12$WR829xqKyhIMNGI4d6458O2XYsHRSMun1ImttJh3kAPDDXj8yUpkm"},{"loginName":"employee","displayName":"Employee","passwordHash":"$2b$12$oK5bbb9IsVTnduCFiy6qL.KO1boxMnYK48ztoncSdoCoFgNGZVXge"}]`;
