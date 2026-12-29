@@ -92,7 +92,7 @@ app.post('/api/v1/auth/logout', { preHandler: requirePermission('dashboard.read'
 });
 
 app.get('/api/v1/auth/me', { preHandler: requirePermission('dashboard.read') }, async request => ({
-  user: { id: request.actor!.id, loginName: request.actor!.loginName, displayName: request.actor!.displayName, roles: request.actor!.roles, permissions: [...request.actor!.permissions] }
+  user: { id: request.actor!.id, loginName: request.actor!.loginName, displayName: request.actor!.displayName, roles: request.actor!.roles, permissions: [...request.actor!.permissions], defaultLocationId: request.actor!.defaultLocationId }
 }));
 // ── User administration (OWNER only) ──────────────────────────────────────────
 const createUserSchema = z.object({

@@ -299,8 +299,11 @@ export function Pos({ user }: { user: User }) {
   useEffect(() => {
     api.locations().then(x => {
       setLocations(x.data);
-      const loc = x.data[0]?.id ?? '';
-      setLocation(loc);
+      // Lock to user's assigned store; admin sees all locations
+      const defaultLoc = user.defaultLocationId
+        ? (x.data.find(l => l.id === user.defaultLocationId)?.id ?? x.data[0]?.id ?? '')
+        : (x.data[0]?.id ?? '');
+      setLocation(defaultLoc);
       api.products().then(p => setAllProducts(p.data));
     });
   }, []);
@@ -476,7 +479,8 @@ export function Pos({ user }: { user: User }) {
           <div className="cart-header">
             <div>
               <h3>Bill</h3>
-              {locations.length > 1 && (
+              {/* Location — only admins can switch; staff are locked to their store */}
+              {locations.length > 1 && !user.defaultLocationId && (
                 <select
                   className="pos-location-select"
                   value={location}
@@ -491,6 +495,11 @@ export function Pos({ user }: { user: User }) {
                     <option key={l.id} value={l.id}>{l.name.replace('Lens & Look — ','').replace('Lens&Look — ','')}</option>
                   ))}
                 </select>
+              )}
+              {user.defaultLocationId && (
+                <div className="store-locked-badge">
+                  📍 {locations.find(l => l.id === user.defaultLocationId)?.name.replace('Lens & Look — ','').replace('Lens&Look — ','') ?? 'Your store'}
+                </div>
               )}
               <div className="customer-tag">
                 {customerLabel

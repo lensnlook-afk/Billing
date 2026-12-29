@@ -1076,9 +1076,11 @@ input:focus, select:focus, textarea:focus {
 /* ── Misc ───────────────────────────────────────────────────────── */
 .customer-tag { margin-top: 2px; }
 
-/* ================================================================
-   Bulk add products modal + bill discount (added)
-   ================================================================ */
+.store-locked-badge {
+  font-size: 12px; font-weight: 600; color: var(--accent);
+  background: var(--accent-lt); border-radius: 100px;
+  padding: 3px 10px; margin-top: 3px; display: inline-block;
+}
 .modal-lg { max-width: 720px; }
 .modal-header > div { display: flex; flex-direction: column; gap: 2px; }
 .modal-subtitle { font-size: 12px; color: var(--ink-4); }

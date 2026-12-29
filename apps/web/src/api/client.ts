@@ -1,4 +1,4 @@
-export type User={id:string;loginName:string;displayName:string;roles:string[];permissions:string[]};
+export type User={id:string;loginName:string;displayName:string;roles:string[];permissions:string[];defaultLocationId:string|null};
 const apiBase='';
 const request=async<T>(path:string,init:RequestInit={})=>{const response=await fetch(`${apiBase}${path}`,{credentials:'include',headers:{'content-type':'application/json',...init.headers},...init});if(response.status===204)return undefined as T;const isJson=response.headers.get('content-type')?.includes('application/json');const payload=isJson?await response.json():null;if(!response.ok){if(!isJson)throw new Error('The secure login server is not connected yet.');throw new Error(payload.error?.message??'Request failed')}return payload as T};
 
