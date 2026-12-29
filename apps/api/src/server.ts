@@ -541,8 +541,16 @@ async function ensureBootstrapUsers(): Promise<void> {
   try { parsed = JSON.parse(raw); } catch { app.log.error('BOOTSTRAP_USERS is not valid JSON — skipping account sync'); return; }
   for (const account of parsed) {
     if (!account.loginName || !account.displayName || !account.passwordHash) continue;
-    const existing = await pool.query('SELECT id FROM users WHERE login_name=$1', [account.loginName]);
-    if (existing.rowCount) continue;
+    const existing = await pool.query('SELECT id,password_hash FROM users WHERE login_name=$1', [account.loginName]);
+    if (existing.rowCount) {
+      // Keep the listed account's password in sync with the declared hash.
+      if (existing.rows[0].password_hash !== account.passwordHash) {
+        await pool.query('UPDATE users SET password_hash=$1 WHERE id=$2', [account.passwordHash, existing.rows[0].id]);
+        await audit(pool, null, { action: 'BOOTSTRAP_USER_PASSWORD_SYNCED', entityType: 'user', entityId: existing.rows[0].id, newValue: { loginName: account.loginName } });
+        app.log.info({ loginName: account.loginName }, 'BOOTSTRAP_USERS: password synced');
+      }
+      continue;
+    }
     await transaction(async db => {
       const role = await db.query('SELECT id FROM roles WHERE code=$1', ['CASHIER']);
       const user = await db.query('INSERT INTO users(login_name,display_name,password_hash) VALUES($1,$2,$3) RETURNING id', [account.loginName, account.displayName, account.passwordHash]);

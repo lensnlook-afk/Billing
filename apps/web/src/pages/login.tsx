@@ -32,12 +32,16 @@ export function Login({ onLogin }: { onLogin: (user: User) => void }) {
 
       <form onSubmit={submit}>
         <label>
-          Login as
-          <select id="login-as" name="login-as" value={identifier} onChange={e => setIdentifier(e.target.value)} required>
-            <option value="" disabled>Choose account</option>
-            <option value="admin">Admin</option>
-            <option value="employee">Employee</option>
-          </select>
+          Username
+          <input
+            id="login-as"
+            name="login-as"
+            autoComplete="username"
+            value={identifier}
+            onChange={e => setIdentifier(e.target.value.trim().toLowerCase())}
+            placeholder="e.g. ullas, employee2, employee, admin"
+            required
+          />
         </label>
 
         <label>
