@@ -515,48 +515,54 @@ export function Pos({ user }: { user: User }) {
             {cart.map(line => (
               <div className="cart-line" key={line.product.id}>
                 <div className="cart-line-info">
-                  <div className="cart-line-name">{line.product.name}</div>
-                  {(line.product.color || line.product.size) && (
-                    <div className="cart-line-sku">{[line.product.color, line.product.size].filter(Boolean).join(' · ')}</div>
-                  )}
-                  <div className="cart-line-sku">{rupees(Number(line.product.selling_price))} each</div>
-                  <div className="qty">
-                    <button onClick={() => setQuantity(line.product.id, line.quantity - 1, line.product.stock)}>−</button>
-                    <input
-                      className="qty-input"
-                      type="number"
-                      min="1"
-                      max={line.product.stock}
-                      value={line.quantity}
-                      inputMode="numeric"
-                      onChange={e => setQuantity(line.product.id, Number(e.target.value) || 0, line.product.stock)}
-                      onBlur={e => setQuantity(line.product.id, Number(e.target.value) || 1, line.product.stock)}
-                      aria-label={`Quantity of ${line.product.name}`}
-                    />
-                    <button onClick={() => setQuantity(line.product.id, line.quantity + 1, line.product.stock)}>+</button>
-                    {line.product.stock - line.quantity >= 5 && (
-                      <button className="qty-plus5" onClick={() => setQuantity(line.product.id, line.quantity + 5, line.product.stock)} title="Add 5 more">+5</button>
-                    )}
+                  <div className="cart-line-top-row">
+                    <div>
+                      <div className="cart-line-name">{line.product.name}</div>
+                      {(line.product.color || line.product.size) && (
+                        <div className="cart-line-sku">{[line.product.color, line.product.size].filter(Boolean).join(' · ')}</div>
+                      )}
+                      <div className="cart-line-sku">{rupees(Number(line.product.selling_price))} each</div>
+                    </div>
+                    <div className="cart-line-price">
+                      {line.discount > 0 && <span className="cart-original-price">{rupees(Number(line.product.selling_price) * line.quantity)}</span>}
+                      {rupees((Number(line.product.selling_price) * line.quantity) - line.discount)}
+                    </div>
                   </div>
-                  <div className="cart-discount-row">
-                    <span className="cart-discount-label">Disc ₹</span>
-                    <input
-                      className="cart-discount-input"
-                      type="number" min="0"
-                      max={Number(line.product.selling_price) * line.quantity}
-                      value={line.discount || ''}
-                      placeholder="0"
-                      inputMode="decimal"
-                      onChange={e => {
-                        const val = Math.max(0, Math.min(Number(e.target.value) || 0, Number(line.product.selling_price) * line.quantity));
-                        setCart(c => c.map(x => x.product.id === line.product.id ? { ...x, discount: val } : x));
-                      }}
-                    />
+                  <div className="cart-line-controls">
+                    <div className="qty">
+                      <button onClick={() => setQuantity(line.product.id, line.quantity - 1, line.product.stock)}>−</button>
+                      <input
+                        className="qty-input"
+                        type="number"
+                        min="1"
+                        max={line.product.stock}
+                        value={line.quantity}
+                        inputMode="numeric"
+                        onChange={e => setQuantity(line.product.id, Number(e.target.value) || 0, line.product.stock)}
+                        onBlur={e => setQuantity(line.product.id, Number(e.target.value) || 1, line.product.stock)}
+                        aria-label={`Quantity of ${line.product.name}`}
+                      />
+                      <button onClick={() => setQuantity(line.product.id, line.quantity + 1, line.product.stock)}>+</button>
+                      {line.product.stock - line.quantity >= 5 && (
+                        <button className="qty-plus5" onClick={() => setQuantity(line.product.id, line.quantity + 5, line.product.stock)} title="Add 5 more">+5</button>
+                      )}
+                    </div>
+                    <div className="cart-discount-row">
+                      <span className="cart-discount-label">Disc ₹</span>
+                      <input
+                        className="cart-discount-input"
+                        type="number" min="0"
+                        max={Number(line.product.selling_price) * line.quantity}
+                        value={line.discount || ''}
+                        placeholder="0"
+                        inputMode="decimal"
+                        onChange={e => {
+                          const val = Math.max(0, Math.min(Number(e.target.value) || 0, Number(line.product.selling_price) * line.quantity));
+                          setCart(c => c.map(x => x.product.id === line.product.id ? { ...x, discount: val } : x));
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
-                <div className="cart-line-price">
-                  {line.discount > 0 && <span className="cart-original-price">{rupees(Number(line.product.selling_price) * line.quantity)}</span>}
-                  {rupees((Number(line.product.selling_price) * line.quantity) - line.discount)}
                 </div>
               </div>
             ))}

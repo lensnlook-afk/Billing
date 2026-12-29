@@ -441,8 +441,10 @@ input:focus, select:focus, textarea:focus {
 .cart-clear-btn:hover { background: var(--red-lt); }
 
 .cart-lines { flex: 1; overflow-y: auto; max-height: 240px; }
-.cart-line { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 11px 16px; border-bottom: .5px solid var(--border); align-items: start; }
+.cart-line { display: flex; flex-direction: column; gap: 0; padding: 11px 16px; border-bottom: .5px solid var(--border); }
 .cart-line:last-child { border-bottom: 0; }
+.cart-line-top-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.cart-line-controls { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
 .cart-line-info { display: flex; flex-direction: column; }
 .cart-line-name  { font-size: 13px; font-weight: 600; color: var(--ink); }
 .cart-line-sku   { font-size: 11px; color: var(--ink-4); margin-top: 1px; }
@@ -1145,8 +1147,72 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* ================================================================
-   Multi-item add: product quick-add column, qty input, toast
+   Mobile UX polish pass
    ================================================================ */
+
+/* Hide +5 quick-add column on mobile — tap already adds one at a time */
+@media (max-width: 768px) {
+  .product-quick { display: none !important; }
+  .product-cell { display: block; }
+  .product-grid { grid-template-columns: repeat(auto-fill, minmax(140px,1fr)); gap: 8px; }
+
+  /* Cart lines — fixed scrollable area so footer always stays visible */
+  .cart-lines { max-height: 36vh !important; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Compact cart line — price floats right, qty + discount in one row */
+  .cart-line { grid-template-columns: 1fr auto; gap: 6px; padding: 10px 14px; }
+  .cart-line-info { gap: 2px; }
+  .cart-line-name { font-size: 13px; }
+  .cart-line-sku  { font-size: 11px; }
+
+  /* Qty and discount on the same row */
+  .qty { margin-top: 4px; gap: 5px; }
+  .qty button { width: 32px; height: 32px; font-size: 15px; }
+  .qty-input { width: 44px; font-size: 13px; padding: 3px 4px; }
+  .qty-plus5 { display: none; } /* hide +5 in cart too on mobile */
+
+  .cart-discount-row { margin-top: 3px; }
+  .cart-discount-label { font-size: 11px; }
+  .cart-discount-input { width: 72px; font-size: 12px; min-height: 30px; }
+
+  /* Bill discount section — compact on mobile */
+  .bill-discount-section { gap: 5px; }
+  .bill-discount-controls { flex-direction: row; gap: 6px; align-items: center; }
+  .bill-discount-input-row { flex: 1; min-width: 0; }
+  .bill-discount-input-row .custom-amount-input { font-size: 15px; padding: 7px 8px; }
+  .bill-discount-input-row .rupee-prefix { height: 40px; font-size: 13px; padding: 0 8px; }
+  .bill-discount-pills { flex-wrap: nowrap; gap: 4px; }
+  .bill-discount-pill { font-size: 12px; padding: 0 10px; min-height: 40px; }
+
+  /* Cart footer — tighter vertical rhythm */
+  .cart-footer { padding: 10px 14px; gap: 8px; }
+  .totals-block { gap: 1px; }
+  .totals-row { font-size: 13px; }
+  .totals-row strong { font-size: 17px; }
+  .totals-row.totals-sub strong { font-size: 13px; }
+
+  /* Payment mode pills — full width, no wrapping */
+  .payment-mode-pills { gap: 4px; }
+  .payment-mode-pill { font-size: 11px; padding: 8px 2px; min-height: 38px; }
+
+  /* Method pills */
+  .method-pills button { font-size: 12px; padding: 6px 12px; min-height: 34px; }
+
+  /* Checkout button — always full width, sticky feel */
+  .checkout-btn { min-height: 50px; font-size: 15px; border-radius: var(--r); }
+
+  /* Toast — above checkout button area, not over bill tab */
+  .pos-toast { bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom, 0px) + 72px); }
+
+  /* Page top padding — give a bit more breathing room under topnav */
+  .page-content { padding-top: 14px; }
+
+  /* Login username placeholder — shorter hint */
+  #login-as::placeholder { font-size: 13px; }
+
+  /* Store badge */
+  .store-locked-badge { font-size: 11px; padding: 2px 8px; }
+}
 .product-cell { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
 .product-cell .product { flex: 1; min-width: 0; }
 .product-cell.out-of-stock .product-quick { display: none; }

@@ -39,7 +39,7 @@ export function Login({ onLogin }: { onLogin: (user: User) => void }) {
             autoComplete="username"
             value={identifier}
             onChange={e => setIdentifier(e.target.value.trim().toLowerCase())}
-            placeholder="e.g. ullas, employee2, employee, admin"
+            placeholder="Username"
             required
           />
         </label>
