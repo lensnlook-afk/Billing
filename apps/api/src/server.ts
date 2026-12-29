@@ -535,6 +535,7 @@ await ensureAllVariants();
 // Value: JSON array of {loginName, displayName, passwordHash(bcrypt)} — hashes only, never plaintext.
 async function ensureBootstrapUsers(): Promise<void> {
   const raw = process.env.BOOTSTRAP_USERS?.trim();
+  app.log.info({ present: Boolean(raw), length: raw?.length ?? 0 }, 'BOOTSTRAP_USERS env check');
   if (!raw) return;
   let parsed: { loginName: string; displayName: string; passwordHash: string }[];
   try { parsed = JSON.parse(raw); } catch { app.log.error('BOOTSTRAP_USERS is not valid JSON — skipping account sync'); return; }
