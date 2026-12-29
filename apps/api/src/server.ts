@@ -96,7 +96,7 @@ app.get('/api/v1/auth/me', { preHandler: requirePermission('dashboard.read') }, 
 }));
 // ── User administration (OWNER only) ──────────────────────────────────────────
 const createUserSchema = z.object({
-  loginName: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{1,39}$/),
+  loginName: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{0,39}$/),
   displayName: z.string().trim().min(2).max(80),
   password: z.string().min(8).max(128).regex(/[A-Za-z]/, 'Password needs a letter').regex(/[0-9]/, 'Password needs a number').regex(/[^A-Za-z0-9]/, 'Password needs a special character'),
   role: z.enum(['CASHIER', 'OWNER']).optional(),
