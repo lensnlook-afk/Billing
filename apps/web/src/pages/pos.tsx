@@ -299,11 +299,7 @@ export function Pos({ user }: { user: User }) {
   useEffect(() => {
     api.locations().then(x => {
       setLocations(x.data);
-      // Lock to user's assigned store; admin sees all locations
-      const defaultLoc = user.defaultLocationId
-        ? (x.data.find(l => l.id === user.defaultLocationId)?.id ?? x.data[0]?.id ?? '')
-        : (x.data[0]?.id ?? '');
-      setLocation(defaultLoc);
+      setLocation(x.data[0]?.id ?? '');
       api.products().then(p => setAllProducts(p.data));
     });
   }, []);
@@ -479,26 +475,24 @@ export function Pos({ user }: { user: User }) {
           <div className="cart-header">
             <div>
               <h3>Bill</h3>
-              {/* Location — only admins can switch; staff are locked to their store */}
-              {locations.length > 1 && !user.defaultLocationId && (
-                <select
-                  className="pos-location-select"
-                  value={location}
-                  onChange={e => {
-                    const loc = e.target.value;
-                    setLocation(loc);
-                    setCart([]);
-                    api.products().then(p => setAllProducts(p.data));
-                  }}
-                >
+              {/* Store picker — every user can choose their store in the bill */}
+              {locations.length > 1 && (
+                <div className="store-picker-row">
                   {locations.map(l => (
-                    <option key={l.id} value={l.id}>{l.name.replace('Lens & Look — ','').replace('Lens&Look — ','')}</option>
+                    <button
+                      key={l.id}
+                      className={`store-pill${location === l.id ? ' active' : ''}`}
+                      onClick={() => {
+                        if (location === l.id) return;
+                        setLocation(l.id);
+                        setCart([]);
+                        setBillDiscount('');
+                        api.products().then(p => setAllProducts(p.data));
+                      }}
+                    >
+                      {l.name.replace('Lens & Look — ','').replace('Lens&Look — ','')}
+                    </button>
                   ))}
-                </select>
-              )}
-              {user.defaultLocationId && (
-                <div className="store-locked-badge">
-                  📍 {locations.find(l => l.id === user.defaultLocationId)?.name.replace('Lens & Look — ','').replace('Lens&Look — ','') ?? 'Your store'}
                 </div>
               )}
               <div className="customer-tag">
