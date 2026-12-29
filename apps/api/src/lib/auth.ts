@@ -14,12 +14,18 @@ export function sessionCookieOptions() { return { path: '/', httpOnly: true, sam
 export async function getActor(request: FastifyRequest): Promise<Actor | null> {
   const token = request.cookies[sessionCookie]; if (!token) return null;
   const { rows } = await pool.query(`SELECT s.id session_id,u.id,u.login_name,u.display_name,
-    CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='default_location_id') 
-         THEN u.default_location_id ELSE NULL END AS default_location_id,
     array_remove(array_agg(DISTINCT r.code),NULL) roles, array_remove(array_agg(DISTINCT p.code),NULL) permissions
     FROM sessions s JOIN users u ON u.id=s.user_id LEFT JOIN user_roles ur ON ur.user_id=u.id LEFT JOIN roles r ON r.id=ur.role_id LEFT JOIN role_permissions rp ON rp.role_id=r.id LEFT JOIN permissions p ON p.id=rp.permission_id
     WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND u.is_active GROUP BY s.id,u.id`, [tokenHash(token)]);
-  const row = rows[0]; return row ? { id: row.id, loginName:row.login_name, displayName: row.display_name, roles: row.roles ?? [], permissions: new Set(row.permissions ?? []), sessionId: row.session_id, defaultLocationId: row.default_location_id ?? null } : null;
+  if (!rows[0]) return null;
+  const row = rows[0];
+  // Fetch default_location_id separately — column added by migration 005, may not exist yet
+  let defaultLocationId: string | null = null;
+  try {
+    const loc = await pool.query('SELECT default_location_id FROM users WHERE id=$1', [row.id]);
+    defaultLocationId = loc.rows[0]?.default_location_id ?? null;
+  } catch { /* column not yet migrated — treat as null */ }
+  return { id: row.id, loginName:row.login_name, displayName: row.display_name, roles: row.roles ?? [], permissions: new Set(row.permissions ?? []), sessionId: row.session_id, defaultLocationId };
 }
 export function clientIp(request: FastifyRequest): string | null {
   // x-forwarded-for is set by Vercel/Cloudflare with the real client IP
