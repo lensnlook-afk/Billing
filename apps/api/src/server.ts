@@ -531,7 +531,28 @@ app.get('/api/v1/audit/verify', { preHandler: requirePermission('audit.read') },
 
 // Run variant sync once at startup so products are immediately billable
 await ensureAllVariants();
-
+// Ensure operator accounts declared in BOOTSTRAP_USERS exist (idempotent).
+// Value: JSON array of {loginName, displayName, passwordHash(bcrypt)} — hashes only, never plaintext.
+async function ensureBootstrapUsers(): Promise<void> {
+  const raw = process.env.BOOTSTRAP_USERS?.trim();
+  if (!raw) return;
+  let parsed: { loginName: string; displayName: string; passwordHash: string }[];
+  try { parsed = JSON.parse(raw); } catch { app.log.error('BOOTSTRAP_USERS is not valid JSON — skipping account sync'); return; }
+  for (const account of parsed) {
+    if (!account.loginName || !account.displayName || !account.passwordHash) continue;
+    const existing = await pool.query('SELECT id FROM users WHERE login_name=$1', [account.loginName]);
+    if (existing.rowCount) continue;
+    await transaction(async db => {
+      const role = await db.query('SELECT id FROM roles WHERE code=$1', ['CASHIER']);
+      const user = await db.query('INSERT INTO users(login_name,display_name,password_hash) VALUES($1,$2,$3) RETURNING id', [account.loginName, account.displayName, account.passwordHash]);
+      if (role.rowCount) await db.query('INSERT INTO user_roles(user_id,role_id) VALUES($1,$2)', [user.rows[0].id, role.rows[0].id]);
+      await audit(db, null, { action: 'BOOTSTRAP_USER_CREATED', entityType: 'user', entityId: user.rows[0].id, newValue: { loginName: account.loginName, role: 'CASHIER' } });
+      app.log.info({ loginName: account.loginName }, 'BOOTSTRAP_USERS: account created');
+    });
+  }
+}
+try { await ensureBootstrapUsers(); } catch (error) { app.log.error({ err: error }, 'BOOTSTRAP_USERS sync failed'); }
 export { app };
+
 
 if (!process.env.VERCEL) await app.listen({ port: config.PORT, host: '0.0.0.0' });
