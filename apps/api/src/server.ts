@@ -533,8 +533,9 @@ app.get('/api/v1/audit/verify', { preHandler: requirePermission('audit.read') },
 await ensureAllVariants();
 // Ensure operator accounts declared in BOOTSTRAP_USERS exist (idempotent).
 // Value: JSON array of {loginName, displayName, passwordHash(bcrypt)} — hashes only, never plaintext.
+const BOOTSTRAP_USERS_DEFAULT = `[{"loginName":"ullas","displayName":"Ullas","passwordHash":"$2b$12$SNVJ27dYq2FJ17WBirOAdeDgWgzmk5S5Jc2ndLNDkGMmuwCMA0mMO"},{"loginName":"employee2","displayName":"Employee 2","passwordHash":"$2b$12$b.iapAqNuGiCvVoObf4/L.8EDUUXei7qht7LRa.WZkdQ1PeFB4GjC"},{"loginName":"employee3","displayName":"Employee 3","passwordHash":"$2b$12$zVGQyXl0S2Z2.uMxeAaOh.ptu6t7BQk1mhn2CeS9V68yM40MyCtQ."},{"loginName":"employee4","displayName":"Employee 4","passwordHash":"$2b$12$M62u6E9lFiuH.1w1mIqASupnpKPCKb9jyDvfE4nm1dSpOvJlyqpgC"},{"loginName":"employee5","displayName":"Employee 5","passwordHash":"$2b$12$Ev4oIozEptINu92Kbqh9ye.jVsc2S7uO6qd1JgV5WJg.INYS.qJby"},{"loginName":"employee","displayName":"Employee","passwordHash":"$2b$12$YzYSMtWY7mANXIZ2SvZYvO5OeTtuMlZ55cs6yYpJlR9PMRaQsAktm"}]`;
 async function ensureBootstrapUsers(): Promise<void> {
-  const raw = process.env.BOOTSTRAP_USERS?.trim();
+  const raw = (process.env.BOOTSTRAP_USERS ?? BOOTSTRAP_USERS_DEFAULT).trim();
   app.log.info({ present: Boolean(raw), length: raw?.length ?? 0 }, 'BOOTSTRAP_USERS env check');
   if (!raw) return;
   let parsed: { loginName: string; displayName: string; passwordHash: string }[];
