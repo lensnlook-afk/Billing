@@ -58,7 +58,7 @@ function requirePermission(permission: string) {
 function isAdmin(actor: Actor) { return actor.roles.includes('OWNER'); }
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
-const loginSchema = z.object({ identifier: z.string().trim().min(2).max(80), password: z.string().min(1).max(256) });
+const loginSchema = z.object({ identifier: z.string().trim().min(1).max(80), password: z.string().min(1).max(256) });
 
 app.post('/api/v1/auth/login', async (request, reply) => {
   const body = loginSchema.parse(request.body);
